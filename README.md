@@ -39,5 +39,13 @@ Open http://localhost:3000 and register your business.
 - Dashboard revenue, expenses, profit, orders, customers, product counts and reorder alerts.
 - CSV sales export.
 
+- AI assistant with Gemini API integration (works in basic rule-based mode without a key).
+- Sales forecasting using a transparent 3-month moving-average baseline.
+- Operational automation alerts for low stock and pending/processing orders.
+- 3D-style business intelligence scene using CSS perspective and live KPIs.
+
+## Optional Gemini setup
+Add `GEMINI_API_KEY=your_key` to the backend environment to enable Gemini-powered assistant responses. Without it, the assistant still answers common business questions using saved workspace data.
+
 ## Production checklist
 This is a functional MVP, not a fully audited enterprise SaaS. Before public launch, use managed PostgreSQL (not serverless SQLite), set a unique strong JWT_SECRET, set exact production CORS_ORIGINS, use HTTPS, add rate limiting, email verification/password reset, database migrations, backups, monitoring and security review. Host FastAPI separately from Vercel and set NEXT_PUBLIC_API_URL to its public HTTPS URL. Never deploy with the sample JWT secret.
