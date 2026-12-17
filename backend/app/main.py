@@ -1,4 +1,4 @@
-import os, secrets, hashlib, hmac
+import os, secrets, hashlib, hmac, json, urllib.request, urllib.error
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 from fastapi import FastAPI, Depends, HTTPException
@@ -202,3 +202,86 @@ def sale_status(i:int,status:str,u:User=Depends(current_user),s:Session=Depends(
    p=s.query(Product).filter_by(id=line.product_id,business_id=biz(u)).first()
    if p:p.quantity+=line.quantity
  x.status=status;s.commit();return dump(x)
+
+
+# Smart intelligence: Gemini assistant (optional API key), sales forecasting and operational alerts.
+class ChatIn(BaseModel):
+ message: str = Field(min_length=1, max_length=4000)
+
+@app.post("/api/v1/ai/chat")
+def ai_chat(data: ChatIn, u: User = Depends(current_user), s: Session = Depends(db)):
+ bid = biz(u)
+ sales = s.query(Sale).filter_by(business_id=bid).all()
+ products = s.query(Product).filter_by(business_id=bid).all()
+ expenses = s.query(Expense).filter_by(business_id=bid).all()
+ context = {
+  "business": s.get(Business, bid).name if s.get(Business, bid) else "Business",
+  "revenue": round(sum(x.total for x in sales if x.status.lower() not in ["refunded", "cancelled"]), 2),
+  "expenses": round(sum(x.amount for x in expenses), 2),
+  "orders": len(sales),
+  "products": [{"name":x.name,"stock":x.quantity,"price":x.unit_price} for x in products[:40]],
+  "low_stock": [x.name for x in products if x.quantity <= x.reorder_level]
+ }
+ key = os.getenv("GEMINI_API_KEY", "").strip()
+ if key:
+  prompt = ("You are SmartBiz AI, a practical small-business operations assistant. "
+            "Use only the business data supplied; clearly label assumptions. "
+            "Give concise, actionable answers. Business data: " + json.dumps(context) +
+            "\\nUser question: " + data.message)
+  payload = json.dumps({"contents":[{"parts":[{"text":prompt}]}]}).encode()
+  req = urllib.request.Request(
+   "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key="+key,
+   data=payload, headers={"Content-Type":"application/json"}, method="POST")
+  try:
+   with urllib.request.urlopen(req, timeout=25) as response:
+    result=json.loads(response.read().decode())
+   answer=result["candidates"][0]["content"]["parts"][0]["text"]
+   return {"answer":answer,"provider":"Gemini"}
+  except Exception:
+   pass
+ q=data.message.lower()
+ if any(k in q for k in ["stock","inventory","reorder"]):
+  answer=("Low-stock products: "+(", ".join(context["low_stock"]) if context["low_stock"] else "none")+
+          ". Review the Inventory page and restock products at or below their reorder level.")
+ elif any(k in q for k in ["profit","revenue","sale","sales","income"]):
+  answer=f"Your recorded revenue is Rs {context['revenue']:,.2f}, expenses are Rs {context['expenses']:,.2f}, and estimated net result is Rs {context['revenue']-context['expenses']:,.2f} across {context['orders']} orders."
+ else:
+  answer=f"I can help with your saved business figures. You have {context['orders']} orders, {len(context['products'])} products and {len(context['low_stock'])} low-stock alerts. Ask me about sales, profit, inventory or next steps. Add GEMINI_API_KEY to backend settings for Gemini-powered answers."
+ return {"answer":answer,"provider":"SmartBiz rules (add GEMINI_API_KEY for Gemini)"}
+
+@app.get("/api/v1/analytics/forecast")
+def sales_forecast(u: User = Depends(current_user), s: Session = Depends(db)):
+ bid=biz(u)
+ sales=s.query(Sale).filter_by(business_id=bid).filter(Sale.status.notin_(["Cancelled","Refunded"])).all()
+ now=datetime.utcnow()
+ buckets={}
+ for sale in sales:
+  key=sale.created_at.strftime("%Y-%m")
+  buckets[key]=buckets.get(key,0)+sale.total
+ labels=sorted(buckets.keys())[-6:]
+ values=[round(buckets[k],2) for k in labels]
+ recent=values[-3:] or [0]
+ avg=sum(recent)/len(recent)
+ forecast=[round(avg,2) for _ in range(3)]
+ next_month=(now.replace(day=1)+timedelta(days=32)).replace(day=1)
+ future=[(next_month+timedelta(days=32*i)).strftime("%Y-%m") for i in range(3)]
+ return {"history":[{"month":k,"revenue":v} for k,v in zip(labels,values)],
+         "forecast":[{"month":k,"revenue":v} for k,v in zip(future,forecast)],
+         "method":"3-month moving average","note":"Forecast is an estimate based on recorded sales, not a guarantee."}
+
+@app.get("/api/v1/automations/alerts")
+def automation_alerts(u: User = Depends(current_user), s: Session = Depends(db)):
+ bid=biz(u)
+ low=s.query(Product).filter(Product.business_id==bid,Product.quantity<=Product.reorder_level).all()
+ pending=s.query(Sale).filter(Sale.business_id==bid,Sale.status.in_(["Pending","Processing"])).order_by(Sale.created_at.desc()).all()
+ alerts=[]
+ for p in low:
+  alerts.append({"type":"low_stock","severity":"warning","title":"Restock "+p.name,
+                 "detail":f"Only {p.quantity} units remain; reorder threshold is {p.reorder_level}.",
+                 "record_id":p.id})
+ for order in pending:
+  alerts.append({"type":"order_followup","severity":"info","title":f"Follow up order #{order.id}",
+                 "detail":f"{order.customer_name} · Rs {order.total:,.2f} · status {order.status}.",
+                 "record_id":order.id})
+ return {"alerts":alerts,"count":len(alerts),
+         "rules":["Low-stock threshold monitoring","Pending/processing order follow-up"]}
