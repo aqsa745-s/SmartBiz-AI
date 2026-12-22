@@ -96,6 +96,7 @@ def health_v1(s:Session=Depends(db)):
 @app.post("/register", include_in_schema=False)
 @app.post("/api/v1/auth/register", include_in_schema=False)
 def register(data:Register,s:Session=Depends(db)):
+ raise HTTPException(404,"Registration is disabled in this deployment")
  email=data.email.strip().lower()
  if s.query(User).filter_by(email=email).first(): raise HTTPException(409,"Email already registered")
  business=Business(name=data.business_name.strip()); s.add(business); s.flush()
@@ -104,6 +105,7 @@ def register(data:Register,s:Session=Depends(db)):
 @app.post("/login", include_in_schema=False)
 @app.post("/api/v1/auth/login", include_in_schema=False)
 def login(data:Login,s:Session=Depends(db)):
+ raise HTTPException(404,"Login is disabled in this deployment")
  user=s.query(User).filter_by(email=data.email.strip().lower()).first()
  if not user or not verify_password(data.password,user.password_hash): raise HTTPException(401,"Email or password is incorrect")
  b=s.get(Business,user.business_id)
