@@ -2,13 +2,13 @@
 import { SmartAssistant, ForecastPanel, Business3D, AutomationPanel } from "./components/SmartModules";
 import {useCallback,useEffect,useState} from "react";
 type R={id:number;[k:string]:any};
-const API=(process.env.NEXT_PUBLIC_API_URL||"http://localhost:8000").replace(/\/$/,"");
+const API=(process.env.NEXT_PUBLIC_API_URL||(process.env.NODE_ENV==="development"?"http://localhost:8000":"")).replace(/\/$/,"");
 const money=(v:number)=>"Rs "+Number(v||0).toLocaleString("en-PK",{maximumFractionDigits:2});
 const nav=["Overview","Sales & Orders","Inventory","Customers / CRM","Purchasing","Finance","Employees","Analytics & Reports","AI Assistant","Forecasting","3D Business View","Automations","Settings"];
 export default function Home(){
  const [token,setToken]=useState("");const [mode,setMode]=useState("register");const [auth,setAuth]=useState({name:"",business_name:"",email:"",password:""});
  const [active,setActive]=useState("Overview");const [d,setD]=useState<Record<string,any>>({});const [f,setF]=useState<Record<string,string>>({});const [err,setErr]=useState("");const [msg,setMsg]=useState("");const [busy,setBusy]=useState(false);const [prod,setProd]=useState("");const [qty,setQty]=useState("1");
- const api=useCallback(async(path:string,opts:RequestInit={})=>{const r=await fetch(API+"/api/v1"+path,{...opts,headers:{"Content-Type":"application/json",...(token?{Authorization:"Bearer "+token}:{}),...(opts.headers||{})}});const b=await r.json().catch(()=>({detail:"API response error"}));if(!r.ok)throw Error(b.detail||"Request failed");return b;},[token]);
+ const api=useCallback(async(path:string,opts:RequestInit={})=>{if(!API)throw Error("Backend is not configured. Set NEXT_PUBLIC_API_URL to your deployed FastAPI HTTPS address in Vercel project settings.");const r=await fetch(API+"/api/v1"+path,{...opts,headers:{"Content-Type":"application/json",...(token?{Authorization:"Bearer "+token}:{}),...(opts.headers||{})}});const b=await r.json().catch(()=>({detail:"API response error"}));if(!r.ok)throw Error(b.detail||"Request failed");return b;},[token]);
  const load=useCallback(async()=>{if(!token)return;setBusy(true);setErr("");try{const ps=["dashboard","products","customers","suppliers","employees","expenses","sales"];const vs=await Promise.all(ps.map(p=>api("/"+p)));setD(Object.fromEntries(ps.map((p,i)=>[p,vs[i]])));}catch(e:any){setErr(e.message);}finally{setBusy(false);}},[api,token]);
  useEffect(()=>{const t=localStorage.getItem("smartbiz_token");if(t)setToken(t);},[]);
  useEffect(()=>{if(token)load();},[token,load]);
