@@ -63,12 +63,16 @@ def verify_password(password:str,stored:str):
 def token_for(user:User):
  return jwt.encode({"sub":str(user.id),"business_id":user.business_id,"exp":datetime.now(timezone.utc)+timedelta(days=7)},SECRET,algorithm=ALGORITHM)
 bearer=HTTPBearer(auto_error=False)
-def current_user(creds:HTTPAuthorizationCredentials=Depends(bearer),s:Session=Depends(db)):
- if not creds: raise HTTPException(401,"Please sign in")
- try: payload=jwt.decode(creds.credentials,SECRET,algorithms=[ALGORITHM]); uid=int(payload["sub"])
- except (JWTError,ValueError,KeyError): raise HTTPException(401,"Session expired; sign in again")
- user=s.get(User,uid)
- if not user: raise HTTPException(401,"Account not found")
+def current_user(s:Session=Depends(db)):
+ # Login and registration are disabled for this initial single-workspace setup.
+ # Anyone who can reach this API can access the shared workspace: use sample data only.
+ business=s.query(Business).filter_by(name="SmartBiz Shared Workspace").first()
+ if not business:
+  business=Business(name="SmartBiz Shared Workspace"); s.add(business); s.flush()
+ user=s.query(User).filter_by(email="workspace@smartbiz.local").first()
+ if not user:
+  user=User(business_id=business.id,name="Workspace Admin",email="workspace@smartbiz.local",password_hash="disabled")
+  s.add(user); s.commit(); s.refresh(user)
  return user
 def biz(user:User): return user.business_id
 class Register(BaseModel):
@@ -90,7 +94,7 @@ def health_v1(s:Session=Depends(db)):
  try:s.execute(func.count(User.id).select()); return {"ok":True,"database":"connected"}
  except Exception as e: raise HTTPException(503,"Database unavailable")
 @app.post("/register", include_in_schema=False)
-@app.post("/api/v1/auth/register")
+@app.post("/api/v1/auth/register", include_in_schema=False)
 def register(data:Register,s:Session=Depends(db)):
  email=data.email.strip().lower()
  if s.query(User).filter_by(email=email).first(): raise HTTPException(409,"Email already registered")
@@ -98,13 +102,13 @@ def register(data:Register,s:Session=Depends(db)):
  user=User(business_id=business.id,name=data.name.strip(),email=email,password_hash=hash_password(data.password)); s.add(user); s.commit(); s.refresh(user)
  return {"token":token_for(user),"user":{"name":user.name,"email":user.email,"business_name":business.name}}
 @app.post("/login", include_in_schema=False)
-@app.post("/api/v1/auth/login")
+@app.post("/api/v1/auth/login", include_in_schema=False)
 def login(data:Login,s:Session=Depends(db)):
  user=s.query(User).filter_by(email=data.email.strip().lower()).first()
  if not user or not verify_password(data.password,user.password_hash): raise HTTPException(401,"Email or password is incorrect")
  b=s.get(Business,user.business_id)
  return {"token":token_for(user),"user":{"name":user.name,"email":user.email,"business_name":b.name if b else "Business"}}
-@app.get("/api/v1/auth/me")
+@app.get("/api/v1/auth/me", include_in_schema=False)
 def me(u:User=Depends(current_user),s:Session=Depends(db)):
  b=s.get(Business,u.business_id); return {"name":u.name,"email":u.email,"business_name":b.name if b else "Business"}
 @app.get("/data", include_in_schema=False)
