@@ -64,7 +64,16 @@ def token_for(user:User):
  return jwt.encode({"sub":str(user.id),"business_id":user.business_id,"exp":datetime.now(timezone.utc)+timedelta(days=7)},SECRET,algorithm=ALGORITHM)
 bearer=HTTPBearer(auto_error=False)
 def current_user(creds:HTTPAuthorizationCredentials=Depends(bearer),s:Session=Depends(db)):
- if not creds: raise HTTPException(401,"Please sign in")
+ # Temporary no-login demo mode requested for the current build.
+ # Only synthetic demo records should be stored in this shared workspace.
+ if not creds:
+  user=s.query(User).filter_by(email="demo@smartbiz.local").first()
+  if user: return user
+  business=Business(name="SmartBiz Demo Business")
+  s.add(business); s.flush()
+  user=User(business_id=business.id,name="Demo Manager",email="demo@smartbiz.local",password_hash=hash_password(secrets.token_urlsafe(24)))
+  s.add(user); s.commit(); s.refresh(user)
+  return user
  try: payload=jwt.decode(creds.credentials,SECRET,algorithms=[ALGORITHM]); uid=int(payload["sub"])
  except (JWTError,ValueError,KeyError): raise HTTPException(401,"Session expired; sign in again")
  user=s.get(User,uid)
