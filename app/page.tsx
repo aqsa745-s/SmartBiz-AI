@@ -6,14 +6,14 @@ const API=(process.env.NEXT_PUBLIC_API_URL||"http://localhost:8000").replace(/\/
 const money=(v:number)=>"Rs "+Number(v||0).toLocaleString("en-PK",{maximumFractionDigits:2});
 const nav=["Overview","Sales & Orders","Inventory","Customers / CRM","Purchasing","Finance","Employees","Analytics & Reports","AI Assistant","Forecasting","3D Business View","Automations","Settings"];
 export default function Home(){
- const [token,setToken]=useState("");const [mode,setMode]=useState("register");const [auth,setAuth]=useState({name:"",business_name:"",email:"",password:""});
+ const [token,setToken]=useState("guest");const [mode,setMode]=useState("register");const [auth,setAuth]=useState({name:"",business_name:"",email:"",password:""});
  const [active,setActive]=useState("Overview");const [d,setD]=useState<Record<string,any>>({});const [f,setF]=useState<Record<string,string>>({});const [err,setErr]=useState("");const [msg,setMsg]=useState("");const [busy,setBusy]=useState(false);const [prod,setProd]=useState("");const [qty,setQty]=useState("1");
  const api=useCallback(async(path:string,opts:RequestInit={})=>{const r=await fetch(API+"/api/v1"+path,{...opts,headers:{"Content-Type":"application/json",...(token?{Authorization:"Bearer "+token}:{}),...(opts.headers||{})}});const b=await r.json().catch(()=>({detail:"API response error"}));if(!r.ok)throw Error(b.detail||"Request failed");return b;},[token]);
  const load=useCallback(async()=>{if(!token)return;setBusy(true);setErr("");try{const ps=["dashboard","products","customers","suppliers","employees","expenses","sales"];const vs=await Promise.all(ps.map(p=>api("/"+p)));setD(Object.fromEntries(ps.map((p,i)=>[p,vs[i]])));}catch(e:any){setErr(e.message);}finally{setBusy(false);}},[api,token]);
- useEffect(()=>{const t=localStorage.getItem("smartbiz_token");if(t)setToken(t);},[]);
+ 
  useEffect(()=>{if(token)load();},[token,load]);
- const signout=()=>{localStorage.removeItem("smartbiz_token");setToken("");setD({});};
- async function authSubmit(e:React.FormEvent){e.preventDefault();setBusy(true);setErr("");try{const r=await api("/auth/"+mode,{method:"POST",body:JSON.stringify(auth)});localStorage.setItem("smartbiz_token",r.token);setToken(r.token);setMsg("Workspace ready");}catch(e:any){setErr(e.message);}finally{setBusy(false);}}
+ const signout=()=>{setToken("guest");setD({});void load();};
+ async function authSubmit(e:React.FormEvent){e.preventDefault();setBusy(true);setErr("");try{const r=await api("/auth/"+mode,{method:"POST",body:JSON.stringify(auth)});setToken(r.token);setMsg("Workspace ready");}catch(e:any){setErr(e.message);}finally{setBusy(false);}}
  async function create(path:string,body:any){try{await api(path,{method:"POST",body:JSON.stringify(body)});setF({});setMsg("Saved successfully");await load();}catch(e:any){setErr(e.message);}}
  async function del(path:string){if(!confirm("Delete this record?"))return;try{await api(path,{method:"DELETE"});await load();setMsg("Record deleted");}catch(e:any){setErr(e.message);}}
  async function changeStatus(id:number,status:string){try{await api("/sales/"+id+"/status?status="+encodeURIComponent(status),{method:"PATCH"});await load();}catch(e:any){setErr(e.message);}}
