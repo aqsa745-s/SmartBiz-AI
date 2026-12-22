@@ -9,7 +9,7 @@ const nav=["Overview","Business Operations","Inventory","Sales & Orders","Financ
 export default function Home(){
  const [token,setToken]=useState("guest");const [mode,setMode]=useState("register");const [auth,setAuth]=useState({name:"",business_name:"",email:"",password:""});
  const [active,setActive]=useState("Overview");const [d,setD]=useState<Record<string,any>>({});const [f,setF]=useState<Record<string,string>>({});const [err,setErr]=useState("");const [msg,setMsg]=useState("");const [busy,setBusy]=useState(false);const [prod,setProd]=useState("");const [qty,setQty]=useState("1");
- const api=useCallback(async(path:string,opts:RequestInit={})=>{const r=await fetch(API+"/api/v1"+path,{...opts,headers:{"Content-Type":"application/json",...(token?{Authorization:"Bearer "+token}:{}),...(opts.headers||{})}});const b=await r.json().catch(()=>({detail:"API response error"}));if(!r.ok)throw Error(b.detail||"Request failed");return b;},[token]);
+ const api=useCallback(async(path:string,opts:RequestInit={})=>{const r=await fetch(API+"/api/v1"+path,{...opts,headers:{"Content-Type":"application/json",...(token && token!=="guest"?{Authorization:"Bearer "+token}:{}),...(opts.headers||{})}});const b=await r.json().catch(()=>({detail:"API response error"}));if(!r.ok)throw Error(b.detail||"Request failed");return b;},[token]);
  const load=useCallback(async()=>{if(!token)return;setBusy(true);setErr("");try{const ps=["dashboard","products","customers","suppliers","employees","expenses","sales"];const vs=await Promise.all(ps.map(p=>api("/"+p)));setD(Object.fromEntries(ps.map((p,i)=>[p,vs[i]])));}catch(e:any){setErr(e.message);}finally{setBusy(false);}},[api,token]);
  
  useEffect(()=>{if(token)load();},[token,load]);
